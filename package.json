@@ -1,0 +1,53 @@
+{
+  "name": "box-to-list",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first AI workspace for turning moving-sale photos into marketplace-ready listing packages.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "local": "next dev --hostname 127.0.0.1",
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+  },
+  "dependencies": {
+    "@heroui/react": "3.2.3",
+    "@heroui/styles": "3.2.3",
+    "@openai/codex": "0.146.0",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.1",
+    "lucide-react": "1.28.0",
+    "next": "16.2.12",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "server-only": "0.0.1",
+    "tailwind-variants": "3.3.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.3",
+    "@testing-library/jest-dom": "7.0.0",
+    "@testing-library/react": "16.3.2",
+    "@types/node": "26.1.2",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.2.12",
+    "tailwindcss": "4.3.3",
+    "typescript": "6.0.3",
+    "vitest": "4.1.10"
+  },
+  "overrides": {
+    "postcss": "8.5.25",
+    "sharp": "0.35.3",
+    "uuid": "11.1.1"
+  }
+}

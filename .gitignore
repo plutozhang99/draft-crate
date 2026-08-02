@@ -1,0 +1,28 @@
+# dependencies
+/node_modules
+
+# Next.js
+/.next
+/out
+
+# tests
+/coverage
+
+# local runtime and temporary exports
+/.boxtolist
+/exports
+*.log
+*.tsbuildinfo
+
+# environment and credentials
+.env*
+!.env.example
+auth.json
+
+# macOS
+.DS_Store
+
+# user data must never be committed
+/examples/private
+Marketplace_Bulk_Upload_*.xlsx
+!public/templates/Marketplace_Bulk_Upload_Template.xlsx

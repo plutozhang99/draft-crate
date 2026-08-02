@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a reproducible BoxToList defect without sharing private data
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach real photos, credentials, tokens, cookies, or private file paths.
+  - type: input
+    id: version
+    attributes:
+      label: BoxToList version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Folder import
+        - OpenAI connection
+        - Image analysis
+        - Market research
+        - Review UI
+        - Export
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and minimal reproduction
+      description: Replace personal content with synthetic examples.
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: Checks run
+      description: Include relevant npm commands and sanitized errors.

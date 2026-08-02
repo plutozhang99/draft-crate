@@ -1,0 +1,84 @@
+{
+  "batchName": "moving-sale-demo",
+  "currency": "CAD",
+  "platforms": ["facebook", "kijiji", "xiaohongshu", "wechat"],
+  "items": [
+    {
+      "id": "lamp-001",
+      "folderName": "lamp",
+      "imageNames": ["01.jpg", "02.jpg"],
+      "note": "功能正常；灯罩边缘有一道划痕。",
+      "title": "Black adjustable desk lamp",
+      "category": "Home Goods//Lighting//Table Lamps",
+      "description": "Working desk lamp with power cable. Visible scratch on the shade edge.",
+      "identityConfidence": "high",
+      "identityConfirmed": true,
+      "price": 20,
+      "priceSource": "user",
+      "priceConfirmed": true,
+      "condition": "Used - Good",
+      "conditionConfirmed": true,
+      "analysisStatus": "complete",
+      "research": {
+        "status": "insufficient",
+        "query": "black adjustable desk lamp local used",
+        "usableCount": 0,
+        "excludedCount": 0,
+        "confidence": "low",
+        "limitations": ["示例没有实时市场数据。"],
+        "comparables": []
+      },
+      "copy": {
+        "facebook": {
+          "status": "ready",
+          "versions": [{
+            "id": "lamp-facebook-v1",
+            "createdAt": "2026-08-02T00:00:00.000Z",
+            "title": "Black Adjustable Desk Lamp — Working",
+            "body": "Working black desk lamp with power cable. Visible scratch on the shade edge. Local pickup.",
+            "category": "Home & Kitchen//Lamps & Lighting//Lamps",
+            "language": "en-CA",
+            "current": true
+          }]
+        },
+        "kijiji": {
+          "status": "ready",
+          "versions": [{
+            "id": "lamp-kijiji-v1",
+            "createdAt": "2026-08-02T00:00:00.000Z",
+            "title": "Working Black Adjustable Desk Lamp",
+            "body": "Black adjustable desk lamp in working condition. Power cable included; visible scratch on shade edge.",
+            "language": "en-CA",
+            "current": true
+          }]
+        },
+        "xiaohongshu": {
+          "status": "ready",
+          "versions": [{
+            "id": "lamp-xiaohongshu-v1",
+            "createdAt": "2026-08-02T00:00:00.000Z",
+            "title": "搬家出一盏实用黑色桌灯",
+            "body": "桌灯功能正常，电源线齐全。灯罩边缘有一道明显划痕，已如实拍照，适合书桌或床头使用。",
+            "hashtags": ["#多伦多二手", "#搬家出闲置"],
+            "language": "zh-CN",
+            "current": true
+          }]
+        },
+        "wechat": {
+          "status": "ready",
+          "versions": [{
+            "id": "lamp-wechat-v1",
+            "createdAt": "2026-08-02T00:00:00.000Z",
+            "title": "搬家出黑色桌灯",
+            "body": "功能正常，带电源线；灯罩边缘有一道划痕。20 CAD，本地自取。",
+            "language": "zh-CN",
+            "scene": "group",
+            "current": true
+          }]
+        }
+      },
+      "excluded": false,
+      "warnings": []
+    }
+  ]
+}
