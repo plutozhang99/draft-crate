@@ -2,6 +2,7 @@
 
 import { createContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { buttonVariants } from "@heroui/styles";
 import {
   Alert,
   Button,
@@ -1144,6 +1145,23 @@ function ImportView({ isAnalyzing, progress, folderName, settings, models, model
   );
 }
 
+export function ReviewBulkConfirmDropdown({ onConfirm }: {
+  onConfirm: (type: "price" | "condition" | "both") => void;
+}) {
+  return (
+    <Dropdown>
+      <Dropdown.Trigger className={buttonVariants({ size: "sm" })}>
+        按 AI 建议确认<ChevronDown aria-hidden size={14} />
+      </Dropdown.Trigger>
+      <Dropdown.Popover><Dropdown.Menu aria-label="批量确认">
+        <Dropdown.Item id="both" textValue="价格和成色" onAction={() => onConfirm("both")}><Label>确认价格与成色</Label></Dropdown.Item>
+        <Dropdown.Item id="price" textValue="价格" onAction={() => onConfirm("price")}><Label>只确认价格</Label></Dropdown.Item>
+        <Dropdown.Item id="condition" textValue="成色" onAction={() => onConfirm("condition")}><Label>只确认成色</Label></Dropdown.Item>
+      </Dropdown.Menu></Dropdown.Popover>
+    </Dropdown>
+  );
+}
+
 function ReviewView({ items, counts, filter, search, selectedKeys, selectedCount, onFilter, onSearch, onSelectionChange, onOpen, onConfirm, onClearSelection, onContinue }: {
   items: ListingItem[];
   counts: { attention: number; warning: number; ready: number; total: number };
@@ -1185,14 +1203,7 @@ function ReviewView({ items, counts, filter, search, selectedKeys, selectedCount
           <div className="bulk-bar">
             <div><span className="bulk-bar__count">{selectedCount}</span><strong>件已选择</strong></div>
             <div className="bulk-bar__actions">
-              <Dropdown>
-                <Dropdown.Trigger><Button size="sm">按 AI 建议确认<ChevronDown aria-hidden size={14} /></Button></Dropdown.Trigger>
-                <Dropdown.Popover><Dropdown.Menu aria-label="批量确认">
-                  <Dropdown.Item id="both" textValue="价格和成色" onAction={() => onConfirm("both")}><Label>确认价格与成色</Label></Dropdown.Item>
-                  <Dropdown.Item id="price" textValue="价格" onAction={() => onConfirm("price")}><Label>只确认价格</Label></Dropdown.Item>
-                  <Dropdown.Item id="condition" textValue="成色" onAction={() => onConfirm("condition")}><Label>只确认成色</Label></Dropdown.Item>
-                </Dropdown.Menu></Dropdown.Popover>
-              </Dropdown>
+              <ReviewBulkConfirmDropdown onConfirm={onConfirm} />
               <Button size="sm" variant="secondary" onPress={() => onConfirm("condition")}><BadgeCheck aria-hidden size={15} />确认成色</Button>
               <Button size="sm" variant="ghost" onPress={onClearSelection}>清除选择</Button>
             </div>
