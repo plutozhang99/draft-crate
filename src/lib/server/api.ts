@@ -60,7 +60,7 @@ export function errorResponse(error: unknown): NextResponse<ApiFailure> {
     );
   }
 
-  console.error("BoxToList API error", error);
+  console.error("DraftCrate API error", error);
   return NextResponse.json(
     {
       ok: false,

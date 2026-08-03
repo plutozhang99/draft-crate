@@ -79,6 +79,19 @@ describe("export validation", () => {
       .not.toMatch(/[\\/]/u);
   });
 
+  it("uses DraftCrate names for default bundles and generated guides", async () => {
+    const bundle = await createExportBundle({
+      items: [listing("default-brand")],
+      platforms: ["kijiji"],
+    });
+    const zip = await JSZip.loadAsync(bundle.data);
+
+    expect(bundle.filename).toBe("draftcrate-export.zip");
+    expect(await zip.file("UPLOAD_GUIDE.md")?.async("string")).toContain(
+      "# DraftCrate 上传指南",
+    );
+  });
+
   it("requires a generated version for every selected platform", async () => {
     const item = listing("missing-copy");
     item.copy.wechat.versions = [];

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BoxToList",
-  description: "Turn moving-sale folders into marketplace-ready listing packages.",
+  title: "DraftCrate — Local listing studio",
+  description: "Turn folders of resale photos into reviewed, platform-ready listing drafts.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

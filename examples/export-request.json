@@ -1,5 +1,5 @@
 {
-  "batchName": "moving-sale-demo",
+  "batchName": "household-listings-august",
   "currency": "CAD",
   "platforms": ["facebook", "kijiji", "xiaohongshu", "wechat"],
   "items": [

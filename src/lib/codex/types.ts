@@ -1,6 +1,27 @@
-export const CODEX_MODEL = "gpt-5.6-sol" as const;
-
 export type JsonObject = Record<string, unknown>;
+
+export interface SupportedReasoningEffort {
+  reasoningEffort: string;
+  description: string;
+}
+
+export interface CodexModel {
+  id: string;
+  displayName: string;
+  description?: string;
+  isDefault: boolean;
+  supportedReasoningEfforts: SupportedReasoningEffort[];
+  defaultReasoningEffort: string;
+}
+
+export interface CodexModelCatalog {
+  models: CodexModel[];
+}
+
+export interface CodexModelSelection {
+  model: string;
+  reasoningEffort: string;
+}
 
 export interface RpcNotification {
   method: string;
@@ -63,5 +84,7 @@ export interface RunCodexTurnOptions {
   cwd: string;
   input: CodexInput[];
   outputSchema: JsonObject;
+  model?: string;
+  reasoningEffort?: string;
   timeoutMs?: number;
 }

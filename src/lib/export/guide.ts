@@ -32,7 +32,7 @@ export function createUploadGuide(
   platforms: ExportPlatform[],
   currency: string,
 ): string {
-  return `# BoxToList 上传指南
+  return `# DraftCrate 上传指南
 
 生成时间：${new Date().toISOString()}
 
@@ -51,6 +51,6 @@ ${platforms.map((platform) => sections[platform]).join("\n")}
 
 - 不要上传含访问令牌、API Key、个人地址或其他秘密的文件。
 - AI 可能识别错误。功能状态、配件、价格、成色和最终文案均由你负责确认。
-- BoxToList 与上述平台没有隶属、认可或合作关系。
+- DraftCrate 与上述平台没有隶属、认可或合作关系。
 `;
 }

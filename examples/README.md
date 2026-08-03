@@ -1,7 +1,5 @@
-# Examples
+# Synthetic examples
 
-`sample-input/` 展示 BoxToList 推荐的文件夹结构和 `item.md` 写法。示例故意不包含真实照片；请用你自己的非敏感测试图片替换占位说明。
+`sample-input/` 展示 DraftCrate 支持的文件夹结构和 `item.md` 写法。内容完全合成且不包含照片；请仅用非敏感测试图片替换占位内容。
 
-`export-request.json` 展示 `/api/export` 的 wire schema。真实 UI 会从内存中的 `ListingItem` 构建该请求，不需要用户手写 JSON。
-
-示例内容仅用于测试，不代表平台当前允许直接批量导入。
+`export-request.json` 展示 `/api/export` 的 wire schema。UI 从当前内存会话中的 `ListingItem` 构建请求，用户不需要手写 JSON。示例时间、价格、商品和文案均为虚构，不代表实时市场数据，也不表示平台允许直接批量导入或自动发布。

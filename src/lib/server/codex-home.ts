@@ -1,6 +1,6 @@
 import "server-only";
 
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -9,21 +9,37 @@ const MANAGED_VALUES = new Map([
   ["web_search", 'web_search = "live"'],
 ]);
 
-function defaultCodexHome(): string {
-  const configured = process.env.BOX_TO_LIST_CODEX_HOME?.trim();
+function applicationCodexHome(name: string, unixName: string): string {
+  if (process.platform === "darwin") {
+    return path.join(os.homedir(), "Library", "Application Support", name, "codex");
+  }
+  return path.join(os.homedir(), unixName, "codex");
+}
+
+async function defaultCodexHome(): Promise<string> {
+  const configured = process.env.DRAFTCRATE_CODEX_HOME?.trim();
   if (configured) return path.resolve(configured);
 
-  if (process.platform === "darwin") {
-    return path.join(
-      os.homedir(),
-      "Library",
-      "Application Support",
-      "Box to List",
-      "codex",
-    );
+  // Deprecated compatibility fallback: preserve existing configured Codex homes.
+  const legacyConfigured = process.env.BOX_TO_LIST_CODEX_HOME?.trim();
+  if (legacyConfigured) return path.resolve(legacyConfigured);
+
+  const canonical = applicationCodexHome("DraftCrate", ".draftcrate");
+  try {
+    await access(canonical);
+    return canonical;
+  } catch {
+    // Continue to the one-time legacy location discovery below.
   }
 
-  return path.join(os.homedir(), ".box-to-list", "codex");
+  // Deprecated compatibility fallback: retain existing auth/config data in the former default home.
+  const legacy = applicationCodexHome("Box to List", ".box-to-list");
+  try {
+    await access(legacy);
+    return legacy;
+  } catch {
+    return canonical;
+  }
 }
 
 function withManagedSettings(source: string): string {
@@ -47,7 +63,7 @@ function withManagedSettings(source: string): string {
 }
 
 export async function prepareCodexHome(): Promise<string> {
-  const codexHome = defaultCodexHome();
+  const codexHome = await defaultCodexHome();
   await mkdir(codexHome, { recursive: true, mode: 0o700 });
   await chmod(codexHome, 0o700).catch(() => undefined);
 

@@ -24,9 +24,9 @@ export async function POST(request: Request): Promise<Response> {
       status: 200,
       headers: {
         "Content-Type": "application/zip",
-        "Content-Disposition": `attachment; filename="box-to-list-export.zip"; filename*=UTF-8''${encodeURIComponent(bundle.filename)}`,
+        "Content-Disposition": `attachment; filename="draftcrate-export.zip"; filename*=UTF-8''${encodeURIComponent(bundle.filename)}`,
         "Cache-Control": "no-store",
-        "X-BoxToList-Files": String(bundle.files.length),
+        "X-DraftCrate-Files": String(bundle.files.length),
       },
     });
   } catch (error) {
@@ -43,7 +43,7 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ error: "JSON 请求体无效。" }, { status: 400 });
     }
 
-    console.error("BoxToList export failed", error);
+    console.error("DraftCrate export failed", error);
     const publicMessage =
       error instanceof Error && error.message.startsWith("缺少 Facebook 模板")
         ? error.message

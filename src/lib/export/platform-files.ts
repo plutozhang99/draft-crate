@@ -80,7 +80,7 @@ export function createMarkdownFile(
 ): GeneratedFile {
   const platformName = platform === "xiaohongshu" ? "小红书" : "微信";
   const intro = [
-    `# BoxToList ${platformName}发布草稿`,
+    `# DraftCrate ${platformName}发布草稿`,
     "",
     "> 这些内容是发布草稿，不会自动发布。发布前请再次核对价格、成色和平台规则。",
     "",

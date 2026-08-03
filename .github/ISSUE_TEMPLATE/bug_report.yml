@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible BoxToList defect without sharing private data
+description: Report a reproducible DraftCrate defect without sharing private data
 title: "[Bug]: "
 labels: ["bug", "needs-triage"]
 body:
@@ -9,7 +9,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: BoxToList version or commit
+      label: DraftCrate version or commit
     validations:
       required: true
   - type: dropdown

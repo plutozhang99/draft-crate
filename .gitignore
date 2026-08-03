@@ -4,11 +4,14 @@
 # Next.js
 /.next
 /out
+/next-env.d.ts
 
 # tests
 /coverage
 
 # local runtime and temporary exports
+/.draftcrate
+# Deprecated local runtime directory; keep ignored to protect existing user data.
 /.boxtolist
 /exports
 *.log

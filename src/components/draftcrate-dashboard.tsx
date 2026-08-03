@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Alert,
   Button,
@@ -76,13 +77,17 @@ import type {
   WechatScene,
 } from "@/lib/contracts";
 import { CONDITIONS, isBaseReady } from "@/lib/contracts";
+import { getExportDownloadFilename } from "@/lib/export/download-filename";
+import BlurText from "@/components/react-bits/blur-text";
+import CountUp from "@/components/react-bits/count-up";
 import {
-  cloneDemoItems,
-  DEMO_SETTINGS,
-  PLATFORM_LABELS,
-} from "@/lib/demo-data";
+  getWorkflowGuard,
+  workflowStepFromPathname,
+  WORKFLOW_ROUTES,
+  type WorkflowStep,
+} from "@/lib/workflow-routes";
 
-type Step = "connect" | "import" | "review" | "copy" | "export";
+type Step = WorkflowStep;
 type ReviewFilter = "attention" | "warning" | "ready" | "all";
 type ItemKey = string | number;
 type Notice = { tone: "success" | "danger" | "warning" | "accent"; message: string };
@@ -90,10 +95,23 @@ type Notice = { tone: "success" | "danger" | "warning" | "accent"; message: stri
 type AuthStatus = {
   authenticated?: boolean;
   connected?: boolean;
+  requiresOpenaiAuth?: boolean;
   email?: string;
   accountLabel?: string;
   label?: string;
 };
+
+type ModelOption = {
+  id: string;
+  displayName: string;
+  description?: string;
+  isDefault: boolean;
+  supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }>;
+  defaultReasoningEffort: string;
+};
+
+type ModelListResponse = { models: ModelOption[] };
+type UIProjectSettings = ProjectSettings & { model?: string; reasoningEffort?: string };
 
 const STEPS: Array<{ id: Step; label: string; caption: string; icon: typeof Box }> = [
   { id: "connect", label: "连接 OpenAI", caption: "安全登录", icon: ShieldCheck },
@@ -102,6 +120,24 @@ const STEPS: Array<{ id: Step; label: string; caption: string; icon: typeof Box 
   { id: "copy", label: "生成文案", caption: "四个平台", icon: WandSparkles },
   { id: "export", label: "导出文件", caption: "上传包", icon: FileArchive },
 ];
+
+const DEFAULT_SETTINGS: ProjectSettings = {
+  city: "Toronto",
+  region: "Ontario",
+  country: "Canada",
+  currency: "CAD",
+  radiusKm: 25,
+  pricingGoal: "balanced",
+  platforms: ["facebook", "kijiji", "xiaohongshu", "wechat"],
+  wechatScene: "group",
+};
+
+const PLATFORM_LABELS: Record<Platform, string> = {
+  facebook: "Facebook",
+  kijiji: "Kijiji",
+  xiaohongshu: "小红书",
+  wechat: "微信",
+};
 
 const PLATFORM_ICONS: Record<Platform, typeof Box> = {
   facebook: LayoutDashboard,
@@ -232,8 +268,15 @@ function EmptyState({
   );
 }
 
-export function BoxToListDashboard() {
-  const [step, setStep] = useState<Step>("connect");
+export const WorkflowSessionContext = createContext<{
+  step: WorkflowStep;
+  itemCount: number;
+} | null>(null);
+
+export function WorkflowProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const step = workflowStepFromPathname(pathname);
   const [items, setItems] = useState<ListingItem[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<Set<ItemKey>>(new Set());
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("attention");
@@ -241,16 +284,18 @@ export function BoxToListDashboard() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [activePlatform, setActivePlatform] = useState<Platform>("facebook");
   const [copyItemId, setCopyItemId] = useState<string>("");
-  const [settings, setSettings] = useState<ProjectSettings>({ ...DEMO_SETTINGS });
+  const [settings, setSettings] = useState<UIProjectSettings>({ ...DEFAULT_SETTINGS });
   const [folderName, setFolderName] = useState("尚未选择文件夹");
   const [auth, setAuth] = useState<AuthStatus>({ connected: false });
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const [lastAuth, setLastAuth] = useState<{ url?: string; userCode?: string } | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [undoItems, setUndoItems] = useState<ListingItem[] | null>(null);
-  const [demoMode, setDemoMode] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -289,11 +334,82 @@ export function BoxToListDashboard() {
   }, [filteredItems, items, selectedKeys]);
 
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
-  const copyItem = items.find((item) => item.id === copyItemId) ?? items[0];
+  const readyItems = items.filter((item) => !item.excluded && isBaseReady(item));
+  const copyItem = readyItems.find((item) => item.id === copyItemId) ?? readyItems[0];
+  const guard = getWorkflowGuard(step, {
+    itemCount: items.length,
+    readyItemCount: readyItems.length,
+  });
+
+  function navigate(nextStep: WorkflowStep) {
+    router.push(WORKFLOW_ROUTES[nextStep]);
+  }
 
   useEffect(() => {
     void loadAuthStatus();
   }, []);
+
+  const modelsUsable = Boolean(
+    auth.connected || auth.authenticated || auth.requiresOpenaiAuth === false,
+  );
+
+  useEffect(() => {
+    if (!modelsUsable) {
+      setModels([]);
+      setModelsLoading(false);
+      setModelsError(null);
+      return;
+    }
+    let cancelled = false;
+    setModelsLoading(true);
+    setModelsError(null);
+    requestApi<ModelListResponse>("/api/models", { cache: "no-store" })
+      .then(({ models: availableModels }) => {
+        if (cancelled) return;
+        setModels(availableModels);
+        setSettings((current) => {
+          const selectedModel =
+            availableModels.find((model) => model.id === current.model) ??
+            availableModels.find((model) => model.isDefault) ??
+            availableModels[0];
+          if (!selectedModel) return current;
+          const supportsCurrentEffort = selectedModel.supportedReasoningEfforts.some(
+            (effort) => effort.reasoningEffort === current.reasoningEffort,
+          );
+          return {
+            ...current,
+            model: selectedModel.id,
+            reasoningEffort: supportsCurrentEffort
+              ? current.reasoningEffort
+              : selectedModel.defaultReasoningEffort,
+          };
+        });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setModels([]);
+          setModelsError(error instanceof Error ? error.message : "无法读取可用模型。");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setModelsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [modelsUsable]);
+
+  function selectModel(modelId: string) {
+    const model = models.find((candidate) => candidate.id === modelId);
+    if (!model) return;
+    setSettings((current) => ({
+      ...current,
+      model: model.id,
+      reasoningEffort: model.supportedReasoningEfforts.some(
+        (effort) => effort.reasoningEffort === current.reasoningEffort,
+      )
+        ? current.reasoningEffort
+        : model.defaultReasoningEffort,
+    }));
+  }
 
   async function loadAuthStatus() {
     setAuthLoading(true);
@@ -419,7 +535,7 @@ export function BoxToListDashboard() {
     if (!files?.length) return;
     const firstPath = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath;
     setFolderName(firstPath?.split("/")[0] || "selected-folder");
-    setStep("import");
+    router.push(WORKFLOW_ROUTES.import);
     setUndoItems(null);
     setIsAnalyzing(true);
     setAnalysisProgress(12);
@@ -428,6 +544,8 @@ export function BoxToListDashboard() {
     const form = new FormData();
     Array.from(files).forEach((file) => form.append("files", file, (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name));
     form.append("settings", JSON.stringify(settings));
+    if (settings.model) form.append("model", settings.model);
+    if (settings.reasoningEffort) form.append("reasoningEffort", settings.reasoningEffort);
 
     const timer = window.setInterval(() => setAnalysisProgress((value) => Math.min(value + 7, 86)), 550);
     try {
@@ -448,9 +566,8 @@ export function BoxToListDashboard() {
       const ignoredMessage = ignoredCount > 0 ? `另忽略了 ${ignoredCount} 个无关文件。` : "";
       if (!nextItems?.length) throw new Error("分析完成，但没有返回可确认的商品。");
       setItems(nextItems);
-      setDemoMode(false);
       setAnalysisProgress(100);
-      setStep("review");
+      router.replace(WORKFLOW_ROUTES.review);
       setNotice(
         summary && summary.failed > 0
           ? {
@@ -497,6 +614,8 @@ export function BoxToListDashboard() {
           platform,
           item,
           pricingGoal: settings.pricingGoal,
+          model: settings.model,
+          reasoningEffort: settings.reasoningEffort,
           wechatScene: platform === "wechat" ? settings.wechatScene : undefined,
           previousCopy: previousVersion
             ? {
@@ -591,7 +710,9 @@ export function BoxToListDashboard() {
       const href = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = href;
-      anchor.download = `box-to-list-${new Date().toISOString().slice(0, 10)}.zip`;
+      anchor.download = getExportDownloadFilename(
+        response.headers.get("content-disposition"),
+      );
       anchor.click();
       URL.revokeObjectURL(href);
       setNotice({ tone: "success", message: "上传包已生成并开始下载。" });
@@ -603,6 +724,7 @@ export function BoxToListDashboard() {
   }
 
   return (
+    <WorkflowSessionContext.Provider value={{ step, itemCount: items.length }}>
     <div className="app-shell">
       <input
         ref={fileInput}
@@ -617,7 +739,7 @@ export function BoxToListDashboard() {
       <aside className={`sidebar ${sidebarOpen ? "sidebar--open" : ""}`}>
         <div className="brand-lockup">
           <span className="brand-mark"><PackageCheck aria-hidden size={22} /></span>
-          <div><strong>BoxToList</strong><span>Local listing studio</span></div>
+          <div><strong>DraftCrate</strong><span>— Local listing studio</span></div>
           <Button className="sidebar-close" isIconOnly size="sm" variant="ghost" aria-label="关闭导航" onPress={() => setSidebarOpen(false)}>
             <PanelLeftClose aria-hidden size={18} />
           </Button>
@@ -633,7 +755,7 @@ export function BoxToListDashboard() {
                 key={entry.id}
                 className={`step-nav__item ${active ? "is-active" : ""}`}
                 variant="ghost"
-                onPress={() => { setStep(entry.id); setSidebarOpen(false); }}
+                onPress={() => { navigate(entry.id); setSidebarOpen(false); }}
               >
                 <span className="step-nav__icon">{complete ? <Check aria-hidden size={16} /> : <Icon aria-hidden size={17} />}</span>
                 <span className="step-nav__copy"><strong>{entry.label}</strong><small>{entry.caption}</small></span>
@@ -650,8 +772,8 @@ export function BoxToListDashboard() {
         </Card>
         <div className="sidebar-account">
           <span className={`status-dot ${auth.connected || auth.authenticated ? "is-online" : ""}`} />
-          <div><strong>{auth.label || auth.accountLabel || auth.email || (demoMode ? "演示工作区" : "未连接")}</strong><span>{auth.connected || auth.authenticated ? "OpenAI 已连接" : authError ? "连接需要处理" : "本地会话"}</span></div>
-          <Button isIconOnly size="sm" variant="ghost" aria-label="连接设置" onPress={() => setStep("connect")}><Settings2 aria-hidden size={17} /></Button>
+          <div><strong>{auth.label || auth.accountLabel || auth.email || "未连接"}</strong><span>{auth.connected || auth.authenticated ? "OpenAI 已连接" : authError ? "连接需要处理" : "本地会话"}</span></div>
+          <Button isIconOnly size="sm" variant="ghost" aria-label="连接设置" onPress={() => navigate("connect")}><Settings2 aria-hidden size={17} /></Button>
         </div>
       </aside>
 
@@ -660,11 +782,27 @@ export function BoxToListDashboard() {
           <Button className="mobile-menu" isIconOnly variant="ghost" aria-label="打开导航" onPress={() => setSidebarOpen(true)}><MenuIcon aria-hidden size={20} /></Button>
           <div className="topbar__project">
             <span className="eyebrow">当前文件夹</span>
-            <div><FolderOpen aria-hidden size={16} /><strong>{folderName}</strong>{demoMode ? <Chip size="sm">演示</Chip> : null}</div>
+            <div><FolderOpen aria-hidden size={16} /><strong>{folderName}</strong></div>
           </div>
           <div className="topbar__actions">
-            <span className="location-label">{settings.city} · {settings.currency} · {settings.pricingGoal === "fast" ? "3 天快速出售" : settings.pricingGoal === "balanced" ? "7–14 天平衡" : "尽量卖高"}</span>
-            <Button size="sm" variant="secondary" onPress={() => fileInput.current?.click()}><Upload aria-hidden size={15} />更换文件夹</Button>
+            {authLoading ? (
+              <div className="model-switcher model-switcher--loading"><Spinner size="sm" /><span>读取模型…</span></div>
+            ) : modelsUsable ? (
+              <ModelControls
+                compact
+                models={models}
+                loading={modelsLoading}
+                error={modelsError}
+                settings={settings}
+                onModel={selectModel}
+                onEffort={(reasoningEffort) => setSettings((current) => ({ ...current, reasoningEffort }))}
+              />
+            ) : (
+              <Button className="connect-cta" size="sm" variant="secondary" onPress={() => navigate("connect")}>
+                <LogIn aria-hidden size={15} />连接 OpenAI
+              </Button>
+            )}
+            <Button className="folder-change" size="sm" variant="secondary" onPress={() => fileInput.current?.click()}><Upload aria-hidden size={15} />更换文件夹</Button>
           </div>
         </header>
 
@@ -682,7 +820,19 @@ export function BoxToListDashboard() {
             </Alert>
           ) : null}
 
-          {step === "connect" ? (
+          {guard ? (
+            <section>
+              <PageHeading eyebrow="需要先完成前一步" title={guard.title} description={guard.description} />
+              <EmptyState
+                icon={FolderOpen}
+                title={guard.title}
+                description={guard.description}
+                action={<Button onPress={() => router.push(guard.destination)}>{guard.actionLabel}<ArrowRight aria-hidden size={16} /></Button>}
+              />
+            </section>
+          ) : null}
+
+          {!guard && step === "connect" ? (
             <ConnectView
               auth={auth}
               loading={authLoading}
@@ -693,29 +843,31 @@ export function BoxToListDashboard() {
               onDevice={() => void authenticate("/api/auth/device")}
               onRefresh={() => void loadAuthStatus()}
               onLogout={() => void logout()}
-              onContinue={() => setStep("import")}
+              onContinue={() => navigate("import")}
             />
           ) : null}
 
-          {step === "import" ? (
+          {!guard && step === "import" ? (
             <ImportView
               isAnalyzing={isAnalyzing}
               progress={analysisProgress}
               folderName={folderName}
-              itemCount={items.length}
-              demoMode={demoMode}
               settings={settings}
+              models={models}
+              modelsUsable={modelsUsable}
+              modelsLoading={modelsLoading}
+              modelsError={modelsError}
+              onModel={selectModel}
+              onConnect={() => navigate("connect")}
               onSettingsChange={(next) => {
                 setSettings(next);
                 if (!next.platforms.includes(activePlatform)) setActivePlatform(next.platforms[0]);
               }}
               onChoose={() => fileInput.current?.click()}
-              onDemo={() => { setItems(cloneDemoItems()); setDemoMode(true); setFolderName("moving-sale-august"); setStep("review"); }}
-              onContinue={() => setStep("review")}
             />
           ) : null}
 
-          {step === "review" ? (
+          {!guard && step === "review" ? (
             <ReviewView
               items={filteredItems}
               counts={counts}
@@ -729,11 +881,11 @@ export function BoxToListDashboard() {
               onOpen={openItem}
               onConfirm={confirmSelected}
               onClearSelection={() => setSelectedKeys(new Set())}
-              onContinue={() => setStep("copy")}
+              onContinue={() => navigate("copy")}
             />
           ) : null}
 
-          {step === "copy" ? (
+          {!guard && step === "copy" ? (
             <CopyView
               items={items}
               item={copyItem}
@@ -752,12 +904,12 @@ export function BoxToListDashboard() {
               }}
               onRegenerate={(target, platform) => void regenerateCopy(target, platform)}
               onActivateVersion={activateCopyVersion}
-              onContinue={() => setStep("export")}
+              onContinue={() => navigate("export")}
             />
           ) : null}
 
-          {step === "export" ? (
-            <ExportView items={items} platforms={settings.platforms} working={working} onExport={() => void exportPackage()} onReview={() => setStep("review")} />
+          {!guard && step === "export" ? (
+            <ExportView items={items} platforms={settings.platforms} working={working} onExport={() => void exportPackage()} onReview={() => navigate("review")} />
           ) : null}
         </div>
       </main>
@@ -771,6 +923,8 @@ export function BoxToListDashboard() {
         onNext={nextAttention}
       />
     </div>
+    {children}
+    </WorkflowSessionContext.Provider>
   );
 }
 
@@ -820,10 +974,78 @@ function ConnectView({ auth, loading, error, working, lastAuth, onBrowser, onDev
   );
 }
 
-function ImportView({ isAnalyzing, progress, folderName, itemCount, demoMode, settings, onSettingsChange, onChoose, onDemo, onContinue }: {
-  isAnalyzing: boolean; progress: number; folderName: string; itemCount: number; demoMode: boolean;
-  settings: ProjectSettings; onSettingsChange: (settings: ProjectSettings) => void;
-  onChoose: () => void; onDemo: () => void; onContinue: () => void;
+function ModelControls({ compact = false, models, loading, error, settings, onModel, onEffort }: {
+  compact?: boolean;
+  models: ModelOption[];
+  loading: boolean;
+  error: string | null;
+  settings: UIProjectSettings;
+  onModel: (model: string) => void;
+  onEffort: (effort: string) => void;
+}) {
+  const selectedModel = models.find((model) => model.id === settings.model);
+  const efforts = selectedModel?.supportedReasoningEfforts ?? [];
+
+  if (loading) return <div className={`model-switcher ${compact ? "model-switcher--compact" : ""}`}><Spinner size="sm" /><span>正在读取可用模型…</span></div>;
+  if (error) return <div className={`model-switcher__status model-switcher__status--error`}><AlertCircle aria-hidden size={14} /><span>{error}</span></div>;
+  if (!models.length) return <div className="model-switcher__status"><Info aria-hidden size={14} /><span>当前账户没有可用模型。</span></div>;
+
+  return (
+    <div className={`model-switcher ${compact ? "model-switcher--compact" : "model-switcher--settings"}`}>
+      <Select
+        className="model-select"
+        selectedKey={settings.model ?? null}
+        onSelectionChange={(key) => onModel(String(key))}
+        aria-label="AI 模型"
+      >
+        {!compact ? <Label>模型</Label> : null}
+        <Select.Trigger className={compact ? "compact-select__trigger" : undefined}>
+          {compact ? (
+            <Select.Value className="compact-select__value">{({ selectedText }) => selectedText}</Select.Value>
+          ) : <Select.Value />}
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover><ListBox>
+          {models.map((model) => (
+            <ListBox.Item key={model.id} id={model.id} textValue={model.displayName}>
+              <div className="model-option"><strong>{model.displayName}</strong>{model.description ? <small>{model.description}</small> : null}</div>
+              <ListBox.ItemIndicator />
+            </ListBox.Item>
+          ))}
+        </ListBox></Select.Popover>
+      </Select>
+      <Select
+        className="effort-select"
+        selectedKey={settings.reasoningEffort ?? null}
+        onSelectionChange={(key) => onEffort(String(key))}
+        aria-label="推理强度"
+        isDisabled={!efforts.length}
+      >
+        {!compact ? <Label>推理强度</Label> : null}
+        <Select.Trigger className={compact ? "compact-select__trigger" : undefined}>
+          {compact ? (
+            <Select.Value className="compact-select__value">{({ selectedText }) => selectedText}</Select.Value>
+          ) : <Select.Value />}
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover><ListBox>
+          {efforts.map((effort) => (
+            <ListBox.Item key={effort.reasoningEffort} id={effort.reasoningEffort} textValue={effort.reasoningEffort}>
+              <div className="model-option"><strong>{effort.reasoningEffort}</strong>{effort.description ? <small>{effort.description}</small> : null}</div>
+              <ListBox.ItemIndicator />
+            </ListBox.Item>
+          ))}
+        </ListBox></Select.Popover>
+      </Select>
+    </div>
+  );
+}
+
+function ImportView({ isAnalyzing, progress, folderName, settings, models, modelsUsable, modelsLoading, modelsError, onModel, onConnect, onSettingsChange, onChoose }: {
+  isAnalyzing: boolean; progress: number; folderName: string;
+  settings: UIProjectSettings; models: ModelOption[]; modelsUsable: boolean; modelsLoading: boolean; modelsError: string | null;
+  onModel: (model: string) => void; onConnect: () => void; onSettingsChange: (settings: UIProjectSettings) => void;
+  onChoose: () => void;
 }) {
   function togglePlatform(platform: Platform, selected: boolean) {
     const next = selected
@@ -841,12 +1063,27 @@ function ImportView({ isAnalyzing, progress, folderName, itemCount, demoMode, se
       ) : (
         <div className="import-grid">
           <Card className="folder-drop-card">
-            <Card.Content><span className="folder-hero"><FolderOpen aria-hidden size={34} /></span><h2>选择商品根文件夹</h2><p>BoxToList 会读取其中的一级子文件夹，不会移动或修改你的原始照片。</p><Button size="lg" onPress={onChoose}><FolderOpen aria-hidden size={18} />选择文件夹</Button><Button variant="ghost" onPress={onDemo}><Sparkles aria-hidden size={16} />打开演示工作区</Button></Card.Content>
+            <Card.Content><span className="folder-hero"><FolderOpen aria-hidden size={34} /></span><BlurText text="选择商品根文件夹" words={["选择商品", "根文件夹"]} /><p>DraftCrate 会读取其中的一级子文件夹，不会移动或修改你的原始照片。</p><Button size="lg" onPress={onChoose}><FolderOpen aria-hidden size={18} />选择文件夹</Button></Card.Content>
           </Card>
           <div className="folder-example">
             <Card className="settings-panel">
               <Card.Header><div><Card.Title>本次出售设置</Card.Title><Card.Description>{settings.city}, {settings.region} · {settings.currency}</Card.Description></div></Card.Header>
               <Card.Content>
+                <div className="model-settings">
+                  <div className="model-settings__heading"><div><strong>AI 模型</strong><small>用于识别、研究和生成文案</small></div>{settings.model ? <Chip size="sm" color="success">已选择</Chip> : null}</div>
+                  {modelsUsable ? (
+                    <ModelControls
+                      models={models}
+                      loading={modelsLoading}
+                      error={modelsError}
+                      settings={settings}
+                      onModel={onModel}
+                      onEffort={(reasoningEffort) => onSettingsChange({ ...settings, reasoningEffort })}
+                    />
+                  ) : (
+                    <div className="model-settings__connect"><span>连接账户后即可选择可用模型和推理强度。</span><Button size="sm" variant="secondary" onPress={onConnect}><LogIn size={14} />连接 OpenAI</Button></div>
+                  )}
+                </div>
                 <div className="location-settings">
                   <TextField value={settings.city} onChange={(city) => onSettingsChange({ ...settings, city })}>
                     <Label>城市</Label><Input placeholder="Toronto" />
@@ -900,7 +1137,6 @@ function ImportView({ isAnalyzing, progress, folderName, itemCount, demoMode, se
             </Card>
             <span className="eyebrow">目录示例</span>
             <Card><Card.Content><div className="tree-line tree-root"><FolderOpen size={16} /> moving-items/</div><div className="tree-line tree-child"><FolderOpen size={16} /> sony-headphones/</div><div className="tree-line tree-file"><FileImage size={15} /> 01.jpg</div><div className="tree-line tree-file"><FileImage size={15} /> 02.jpg</div><div className="tree-line tree-file"><FileSpreadsheet size={15} /> item.md <Chip size="sm">可选</Chip></div><div className="tree-line tree-child"><FolderOpen size={16} /> office-chair/</div></Card.Content></Card>
-            {itemCount && demoMode ? <Button variant="secondary" onPress={onContinue}>继续使用 {itemCount} 件演示商品<ArrowRight size={16} /></Button> : null}
           </div>
         </div>
       )}
@@ -928,16 +1164,20 @@ function ReviewView({ items, counts, filter, search, selectedKeys, selectedCount
 
       <Card className="review-card">
         <Card.Header className="review-toolbar">
-          <Tabs selectedKey={filter} onSelectionChange={(key) => onFilter(key as ReviewFilter)}>
-            <Tabs.ListContainer><Tabs.List aria-label="商品状态筛选">
-              {([ ["attention", `待处理 ${counts.attention}`], ["warning", `警告 ${counts.warning}`], ["ready", `已就绪 ${counts.ready}`], ["all", `全部 ${counts.total}`] ] as Array<[ReviewFilter, string]>).map(([id, label]) => <Tabs.Tab id={id} key={id}>{label}<Tabs.Indicator /></Tabs.Tab>)}
-            </Tabs.List></Tabs.ListContainer>
-          </Tabs>
+          <div className="review-toolbar__tabs">
+            <Tabs selectedKey={filter} onSelectionChange={(key) => onFilter(key as ReviewFilter)}>
+              <Tabs.ListContainer><Tabs.List aria-label="商品状态筛选">
+                {([ ["attention", `待处理 ${counts.attention}`], ["warning", `警告 ${counts.warning}`], ["ready", `已就绪 ${counts.ready}`], ["all", `全部 ${counts.total}`] ] as Array<[ReviewFilter, string]>).map(([id, label]) => <Tabs.Tab id={id} key={id}>{label}<Tabs.Indicator /></Tabs.Tab>)}
+              </Tabs.List></Tabs.ListContainer>
+            </Tabs>
+          </div>
           <div className="review-toolbar__tools">
-            <TextField className="search-field" value={search} onChange={onSearch} aria-label="搜索商品">
-              <Search aria-hidden size={16} />
-              <Input placeholder="搜索商品或文件夹" />
-            </TextField>
+            <div className="search-field">
+              <Search className="search-field__icon" aria-hidden size={16} />
+              <TextField className="search-field__control" value={search} onChange={onSearch} aria-label="搜索商品">
+                <Input placeholder="搜索商品或文件夹" />
+              </TextField>
+            </div>
           </div>
         </Card.Header>
 
@@ -1002,7 +1242,7 @@ function ReviewView({ items, counts, filter, search, selectedKeys, selectedCount
 }
 
 function MetricCard({ icon: Icon, label, value, tone }: { icon: typeof Box; label: string; value: number; tone: string }) {
-  return <Card className={`metric-card metric-card--${tone}`}><Card.Content><span><Icon aria-hidden size={18} /></span><div><strong>{value}</strong><small>{label}</small></div></Card.Content></Card>;
+  return <Card className={`metric-card metric-card--${tone}`}><Card.Content className="metric-card__content"><span><Icon aria-hidden size={18} /></span><div><strong><CountUp to={value} label={label} /></strong><small aria-hidden="true">{label}</small></div></Card.Content></Card>;
 }
 
 function ItemThumb({ item, index, large = false }: { item: ListingItem; index: number; large?: boolean }) {
@@ -1230,7 +1470,7 @@ function ExportView({ items, platforms, working, onExport, onReview }: { items: 
       {blocked.length ? <Alert className="export-warning" status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>还有 {blocked.length} 件商品未完成确认</Alert.Title><Alert.Description>先修复价格、成色或身份问题，或将这些商品排除出本次导出。</Alert.Description></Alert.Content><Button size="sm" variant="secondary" onPress={onReview}>查看问题</Button></Alert> : null}
       {missingCopyCount ? <Alert className="export-warning" status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>还有 {missingCopyCount} 件商品缺少所选平台文案</Alert.Title><Alert.Description>请先回到文案页生成缺失版本；旧版本或已标记过期的版本仍会保留供你判断。</Alert.Description></Alert.Content></Alert> : null}
       <div className="export-grid">
-        <Card className="package-card"><Card.Header><span className="package-illustration"><FileArchive aria-hidden size={32} /></span><div><Card.Title>BoxToList 上传包</Card.Title><Card.Description>{exportable.length} 件商品 · {platforms.length} 个平台 · ZIP</Card.Description></div></Card.Header><Card.Content><div className="package-tree">{platforms.map((platform) => <div key={platform}><FolderOpen size={15} /> {platform}/ <span>{PLATFORM_EXPORT_DETAILS[platform]}</span></div>)}<div><FileSpreadsheet size={15} /> manifest.csv <span>{exportable.reduce((total, item) => total + item.imageNames.length, 0)} 张图片的映射</span></div><div><FileSpreadsheet size={15} /> UPLOAD_GUIDE.md</div></div></Card.Content><Card.Footer><Button size="lg" onPress={onExport} isPending={working === "export"} isDisabled={!exportable.length || blocked.length > 0 || missingCopyCount > 0}><Download aria-hidden size={18} />生成并下载 ZIP</Button><span>{blocked.length ? "请先处理或排除全部阻断商品" : missingCopyCount ? "请先生成全部所选平台文案" : "包含图片文件名映射，不复制原始照片"}</span></Card.Footer></Card>
+        <Card className="package-card"><Card.Header><span className="package-illustration"><FileArchive aria-hidden size={32} /></span><div><Card.Title>DraftCrate 上传包</Card.Title><Card.Description>{exportable.length} 件商品 · {platforms.length} 个平台 · ZIP</Card.Description></div></Card.Header><Card.Content><div className="package-tree">{platforms.map((platform) => <div key={platform}><FolderOpen size={15} /> {platform}/ <span>{PLATFORM_EXPORT_DETAILS[platform]}</span></div>)}<div><FileSpreadsheet size={15} /> manifest.csv <span>{exportable.reduce((total, item) => total + item.imageNames.length, 0)} 张图片的映射</span></div><div><FileSpreadsheet size={15} /> UPLOAD_GUIDE.md</div></div></Card.Content><Card.Footer><Button size="lg" onPress={onExport} isPending={working === "export"} isDisabled={!exportable.length || blocked.length > 0 || missingCopyCount > 0}><Download aria-hidden size={18} />生成并下载 ZIP</Button><span>{blocked.length ? "请先处理或排除全部阻断商品" : missingCopyCount ? "请先生成全部所选平台文案" : "包含图片文件名映射，不复制原始照片"}</span></Card.Footer></Card>
         <div className="export-platforms">{platforms.map((platform) => { const Icon = PLATFORM_ICONS[platform]; const available = exportable.filter((item) => item.copy[platform].versions.length > 0).length; return <Card key={platform}><Card.Content><span className="platform-export-icon"><Icon aria-hidden size={19} /></span><div><strong>{PLATFORM_LABELS[platform]}</strong><small>{available}/{exportable.length} 有可用文案</small></div>{available === exportable.length && available > 0 ? <CheckCircle2 className="success-icon" size={18} /> : <Chip size="sm" color="warning">需要生成</Chip>}</Card.Content></Card>; })}<Card className="upload-note"><Card.Content><Info aria-hidden size={18} /><p><strong>导出不等于发布。</strong> 下载后请按 ZIP 根目录中的 <code>UPLOAD_GUIDE.md</code> 前往对应入口完成上传。</p></Card.Content></Card></div>
       </div>
     </section>

@@ -47,6 +47,8 @@ const inputSchema = z.object({
     .object({ title: z.string(), body: z.string(), hashtags: z.array(z.string()).optional() })
     .optional(),
   guidance: z.string().max(2_000).optional(),
+  model: z.string().trim().min(1).optional(),
+  reasoningEffort: z.string().trim().min(1).optional(),
 });
 
 const generatedCopySchema = z.object({
@@ -153,6 +155,8 @@ ${JSON.stringify(
         cwd: directory,
         input: [{ type: "text", text: prompt, text_elements: [] }],
         outputSchema: OUTPUT_SCHEMA,
+        model: parsedInput.data.model,
+        reasoningEffort: parsedInput.data.reasoningEffort,
       });
       const parsed = generatedCopySchema.safeParse(raw);
       if (!parsed.success) {

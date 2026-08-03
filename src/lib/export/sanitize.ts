@@ -21,7 +21,7 @@ export function escapeSpreadsheetFormula(value: unknown): string {
   return FORMULA_PREFIX.test(text) ? `'${text}` : text;
 }
 
-export function sanitizeFileStem(value: unknown, fallback = "box-to-list"): string {
+export function sanitizeFileStem(value: unknown, fallback = "draftcrate"): string {
   const stem = normalizeText(value)
     .replace(UNSAFE_FILENAME_CHARACTERS, "-")
     .replace(/\.{2,}/gu, ".")

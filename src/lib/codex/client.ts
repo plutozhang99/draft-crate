@@ -168,8 +168,8 @@ export class CodexAppServerClient {
         "initialize",
         {
           clientInfo: {
-            name: "box_to_list_local",
-            title: "Box to List",
+            name: "draftcrate_local",
+            title: "DraftCrate",
             version: "0.1.0",
           },
           capabilities: null,
@@ -306,22 +306,22 @@ export class CodexAppServerClient {
 }
 
 declare global {
-  var __boxToListCodexClient: CodexAppServerClient | undefined;
-  var __boxToListCodexCleanupInstalled: boolean | undefined;
+  var __draftCrateCodexClient: CodexAppServerClient | undefined;
+  var __draftCrateCodexCleanupInstalled: boolean | undefined;
 }
 
 export function getCodexClient(): CodexAppServerClient {
-  if (!globalThis.__boxToListCodexClient) {
-    globalThis.__boxToListCodexClient = new CodexAppServerClient();
+  if (!globalThis.__draftCrateCodexClient) {
+    globalThis.__draftCrateCodexClient = new CodexAppServerClient();
   }
 
-  if (!globalThis.__boxToListCodexCleanupInstalled) {
-    globalThis.__boxToListCodexCleanupInstalled = true;
-    const cleanup = () => void globalThis.__boxToListCodexClient?.stop();
+  if (!globalThis.__draftCrateCodexCleanupInstalled) {
+    globalThis.__draftCrateCodexCleanupInstalled = true;
+    const cleanup = () => void globalThis.__draftCrateCodexClient?.stop();
     process.once("SIGINT", cleanup);
     process.once("SIGTERM", cleanup);
     process.once("beforeExit", cleanup);
   }
 
-  return globalThis.__boxToListCodexClient;
+  return globalThis.__draftCrateCodexClient;
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { isGlobalCodexError } from "@/lib/codex/errors";
-import { preflightCodex, runCodexTurn } from "@/lib/codex/run";
+import { runCodexTurn } from "@/lib/codex/run";
 import type { JsonObject } from "@/lib/codex/types";
 import {
   CONDITIONS,
@@ -459,6 +459,8 @@ interface AnalyzeGroupContext {
   country: string;
   radiusKm: number;
   scene: WechatScene;
+  model?: string;
+  reasoningEffort?: string;
 }
 
 async function analyzeUploadedGroup(
@@ -515,6 +517,8 @@ ${JSON.stringify(requestContext, null, 2)}`;
           })),
         ],
         outputSchema: OUTPUT_SCHEMA,
+        model: context.model,
+        reasoningEffort: context.reasoningEffort,
       });
       const parsed = analysisResultSchema.safeParse(raw);
       if (!parsed.success) {
@@ -558,7 +562,6 @@ export async function POST(request: Request) {
     const batch = validateBatchFiles(uploadedFiles(formData));
     const groups = groupUploadedFiles(batch.acceptedFiles);
     validateBatchItemCount(groups.length);
-    await preflightCodex();
     const settings = parseSettings(formData);
     const settingsPlatforms = settings.platforms?.length
       ? JSON.stringify(settings.platforms)
@@ -572,6 +575,8 @@ export async function POST(request: Request) {
     const country = textField(formData, "country", settings.country ?? "Canada");
     const radiusKm = boundedRadiusKm(formData.get("radiusKm"), settings.radiusKm);
     const scene = wechatScene(textField(formData, "wechatScene", settings.wechatScene ?? "group"));
+    const model = textField(formData, "model") || undefined;
+    const reasoningEffort = textField(formData, "reasoningEffort") || undefined;
     if (groups.length === 0) {
       throw new ApiRouteError("FILES_REQUIRED", "Select a folder containing item subfolders.");
     }
@@ -579,7 +584,9 @@ export async function POST(request: Request) {
     const note = formData.get("note");
     const items = await mapLimit(
       groups,
-      process.env.BOX_TO_LIST_ITEM_CONCURRENCY,
+      process.env.DRAFTCRATE_ITEM_CONCURRENCY ??
+        // Deprecated compatibility fallback for existing concurrency configuration.
+        process.env.BOX_TO_LIST_ITEM_CONCURRENCY,
       (group) =>
         analyzeUploadedGroup(group, {
           singleItem: groups.length === 1,
@@ -596,6 +603,8 @@ export async function POST(request: Request) {
           country,
           radiusKm,
           scene,
+          model,
+          reasoningEffort,
         }),
     );
 

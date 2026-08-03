@@ -126,6 +126,6 @@ export function validateExportRequest(input: ExportRequest): ExportRequest {
     items: requestedItems,
     platforms,
     currency,
-    batchName: normalizeText(input.batchName || "box-to-list-export"),
+    batchName: normalizeText(input.batchName || "draftcrate-export"),
   };
 }

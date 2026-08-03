@@ -27,7 +27,7 @@ async function removeOwnedTempDirectory(directory: string, prefix: string): Prom
 }
 
 export async function withTemporaryWorkspace<T>(action: (directory: string) => Promise<T>): Promise<T> {
-  const prefix = "box-to-list-job-";
+  const prefix = "draftcrate-job-";
   const directory = await mkdtemp(path.join(os.tmpdir(), prefix));
   try {
     return await action(directory);
@@ -46,7 +46,7 @@ export async function withPreparedItemFiles<T>(
   formData: FormData,
   action: (files: PreparedItemFiles) => Promise<T>,
 ): Promise<T> {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "box-to-list-item-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "draftcrate-item-"));
   try {
     const uploaded = [...formData.values()].filter((value): value is File => value instanceof File);
     const imageFiles = uploaded.filter(isSupportedImage);
@@ -101,6 +101,6 @@ export async function withPreparedItemFiles<T>(
 
     return await action({ directory, images, note: note || undefined });
   } finally {
-    await removeOwnedTempDirectory(directory, "box-to-list-item-");
+    await removeOwnedTempDirectory(directory, "draftcrate-item-");
   }
 }

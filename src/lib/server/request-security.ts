@@ -17,7 +17,7 @@ export function assertLocalRequest(request: Request): void {
   if (!LOCAL_HOSTS.has(hostnameFromHostHeader(host))) {
     throw new ApiRouteError(
       "LOCAL_ONLY",
-      "Box to List only accepts requests sent to localhost.",
+      "DraftCrate only accepts requests sent to localhost.",
       403,
     );
   }
